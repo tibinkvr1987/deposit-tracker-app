@@ -882,7 +882,7 @@ const num=v=>{const x=parseFloat(String(v??'').replace(/[^0-9.\-]/g,''));return 
 const nm=s=>(BR.find(b=>b[0]===s)||[0,s])[1];
 const canBr=c=>admin||role===c;
 const SITES=BR.map(b=>b[0]);
-let sales={},deps={},admin=false,canWrite=false,role=localStorage.getItem('role')||'';
+let sales={},deps={},admin=false,canWrite=false,role=localStorage.getItem('role')||'',isLoading=false;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const d1 = document.getElementById("d1");
 if (d1) {
@@ -952,14 +952,24 @@ function seedFromDom(){
   });
 }
 async function loadAll(){
-  try{const S=await loadSales(),D={};for(const c of SITES)Object.assign(D,await ghGet('dep_'+c+'.json'));
+  if(isLoading)return;
+  isLoading=true;
+  try{
+    const [S, depFiles]=await Promise.all([
+      loadSales(),
+      Promise.all(SITES.map(c=>ghGet('dep_'+c+'.json')))
+    ]);
+    const D={};
+    depFiles.forEach(file=>Object.assign(D,file));
     if(Object.keys(S).length){sales=S;deps=D;}
     const ds=Object.values(sales).map(x=>x.date).filter(Boolean).sort();
     if(ds.length){const mn=ds[0],mx=ds[ds.length-1];['d1','d2'].forEach(id=>{$(id).min=mn;$(id).max=mx;$(id).title='Data available '+fmtD(mn)+' to '+fmtD(mx)})}
-    render();setSt('Live · updated '+new Date().toLocaleTimeString()+' · '+roleLbl())}
-  catch(e){
+    render();setSt('Live · updated '+new Date().toLocaleTimeString()+' · '+roleLbl())
+  }catch(e){
     if(Object.keys(sales).length){render();setSt('Offline snapshot · '+roleLbl());}
     else setSt('Could not load data: '+(e.message||e.name)+' — check GH_OWNER/GH_REPO in the file are set correctly.',1);
+  }finally{
+    isLoading=false;
   }
 }
 
